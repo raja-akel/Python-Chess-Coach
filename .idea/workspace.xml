@@ -2,6 +2,7 @@
 <project version="4">
   <component name="ChangeListManager">
     <list default="true" id="2cdabd3d-9de8-4a68-a76e-687b5c62580d" name="Changes" comment="Updated dashboard functionality and imported player profile information">
+      <change beforePath="$PROJECT_DIR$/.idea/Python-Chess-Coach.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/Python-Chess-Coach.iml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/my_games_statistics.ipynb" beforeDir="false" afterPath="$PROJECT_DIR$/my_games_statistics.ipynb" afterDir="false" />
     </list>
@@ -12,6 +13,7 @@
   </component>
   <component name="CopilotPersistence">
     <persistenceIdMap>
+      <entry key="_C:/Users/user/Drive content/Portfolio Projects/Python-Chess-Coach" value="3MKaUXearQ8hXX2BrlxxjgWLZ0c" />
       <entry key="_C:/Users/user/PycharmProjects/Python-Chess-Coach" value="3LdhyV9Ydd6tYf2lRXY4QgNEgat" />
     </persistenceIdMap>
   </component>
@@ -47,6 +49,20 @@
     <ConfirmationsSetting value="2" id="Add" />
   </component>
   <component name="ProjectSessionTemplates">
+    <option name="panelTemplate">
+      <template>
+        <option name="ensembleEnabled" value="false" />
+        <option name="modeId" value="Agent" />
+        <option name="model">
+          <model>
+            <option name="modelType" value="builtin_id" />
+            <option name="modelValue" value="auto" />
+          </model>
+        </option>
+        <option name="targetType" value="BACKGROUND" />
+        <option name="worktreeMode" value="WORKSPACE" />
+      </template>
+    </option>
     <option name="version" value="1" />
   </component>
   <component name="ProjectViewState">
@@ -74,7 +90,7 @@
     "copilot.chat.legacySessionMetadata.migrated": "true",
     "git-widget-placeholder": "main",
     "ignore.virus.scanning.warn.message": "true",
-    "last_opened_file_path": "C:/Users/user/PycharmProjects/Python-Chess-Coach",
+    "last_opened_file_path": "C:/Users/user/Drive content/Portfolio Projects/Python-Chess-Coach",
     "nodejs_package_manager_path": "npm",
     "settings.editor.selected.configurable": "com.jetbrains.python.configuration.PyActiveSdkModuleConfigurable",
     "vue.rearranger.settings.migration": "true"

@@ -1,0 +1,11 @@
+1) fix color scheme (green win, red loss, grey tie)
+2) winrate overlapping black, white and total
+3) opponent tab as donut charts with heatmap on table
+4) color code opening analysis
+5) monthly openings for black and white separately
+6) date slider in filters sidebar
+7) more filters
+8) winrate as gauges for my top X openings
+9) (later) show a selected chess game move by move
+10) (later) add a button that runs "import_all_chess_dot_com_games.py" script
+11) move opponent countries to data folder, and add code in main ETL pipeline to augment existing dataset with opponent countries
