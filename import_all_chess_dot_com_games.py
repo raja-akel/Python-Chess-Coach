@@ -1,3 +1,4 @@
+import argparse
 import requests
 import time
 import json
@@ -143,7 +144,19 @@ def fetch_opponent_countries(pgn_text, username):
     return cache
 
 
-def main():
+def parse_args():
+    parser = argparse.ArgumentParser(description="Download your chess.com games as PGN.")
+    parser.add_argument(
+        "--opponent-countries",
+        action=argparse.BooleanOptionalAction,
+        default=IMPORT_OPPONENT_COUNTRIES,
+        help="Look up each new opponent's country (slow: one API call per opponent). "
+             "Defaults to IMPORT_OPPONENT_COUNTRIES in parameters.env.",
+    )
+    return parser.parse_args()
+
+
+def main(import_opponent_countries=IMPORT_OPPONENT_COUNTRIES):
     print(f"Fetching game archives for user: {USERNAME}")
     archive_list = fetch_archives(USERNAME)
     if archive_list:
@@ -160,8 +173,10 @@ def main():
 
         print(f"Found {len(archive_list)} archives. Fetching games...")
         all_pgns = fetch_pgns(archive_list)
-        if IMPORT_OPPONENT_COUNTRIES:
+        if import_opponent_countries:
             fetch_opponent_countries(all_pgns, USERNAME)
+        else:
+            print("Skipping opponent country lookup.")
         # Write all PGNs to a single file
         filename = f"{USERNAME}_all_games.pgn"
         with open(filename, "a") as pgn_file:
@@ -178,4 +193,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    args = parse_args()
+    main(import_opponent_countries=args.opponent_countries)
