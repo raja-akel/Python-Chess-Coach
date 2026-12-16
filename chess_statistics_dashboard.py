@@ -43,9 +43,10 @@ PROFILES_PATHS = [DATA_DIR / "opponent_countries.json", BASE_DIR / "opponent_cou
 ISO_PATH = DATA_DIR / "ISO_countries.csv"
 
 RESULTS = ["Win", "Loss", "Tie"]
-RESULT_COLORS = {"Win": "#2e7d32", "Loss": "#c62828", "Tie": "#9e9e9e"}
-# Readable on both Streamlit's light and dark themes (a literal black line disappears on dark).
-SIDE_COLORS = {"Overall": "#1e88e5", "White": "#d4a72c", "Black": "#8e6bd8"}
+RESULT_COLORS = {"Win": "#6b9e72", "Loss": "#c0736f", "Tie": "#a8a8a8"}
+SIDE_COLORS = {"Overall": "#f28c28", "White": "#f5f5f5", "Black": "#555555"}
+GAUGE_COLOR = "#9e9e9e"
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 TIME_CLASSES = ["Bullet", "Blitz", "Rapid"]
 UNKNOWN_REGION = "Unknown"
 
@@ -135,6 +136,13 @@ def load_game_data(username: str, pgn_path: str, file_mtime: float,
         lambda row: row["Black"] if row["isWhite"] else row["White"], axis=1
     )
 
+    # Playing-time dimensions, from the game's start date and time (as in the notebook).
+    start_time = pd.to_datetime(games_df["StartTime"], format="%H:%M:%S", errors="coerce")
+    games_df["Hour"] = start_time.dt.hour
+    games_df["DayOfWeek"] = pd.to_datetime(
+        games_df["Date"], format="%Y.%m.%d", errors="coerce"
+    ).dt.day_of_week
+
     games_df = add_opening_group(games_df)
     games_df = games_df.loc[:, ~games_df.columns.duplicated()]
     drop_cols = [
@@ -200,6 +208,16 @@ def monthly_openings(df: pd.DataFrame) -> pd.DataFrame:
 
 def top_openings(df: pd.DataFrame, top_n: int) -> pd.Index:
     return df["Opening_Group"].value_counts().head(top_n).index
+
+
+def other_last(index) -> list:
+    """Keep the given order but move the catch-all "Other" group to the end."""
+    return [g for g in index if g != "Other"] + [g for g in index if g == "Other"]
+
+
+def day_hour_grid(values: pd.Series) -> pd.DataFrame:
+    """Pivot a (DayOfWeek, Hour) series into a full 7 x 24 grid."""
+    return values.unstack().reindex(index=range(7), columns=range(24))
 
 
 def make_opening_winrate(df: pd.DataFrame, top_n: int = 10) -> pd.DataFrame:
@@ -302,8 +320,8 @@ total_games = len(games_df)
 country_winrates = results_by(games_df.dropna(subset=["Country"]),
                               ["Country", "CountryISO3"]).sort_values("Winrate")
 
-tab_overview, tab_results, tab_openings, tab_opponents, tab_countries, tab_data = st.tabs(
-    ["Overview", "Results over time", "Opening analysis", "Opponents", "Opponent countries",
+tab_overview, tab_results, tab_openings, tab_opponents, tab_time, tab_data = st.tabs(
+    ["Overview", "Results over time", "Opening analysis", "Opponents", "Playing time",
      "Game data"]
 )
 
@@ -317,22 +335,13 @@ with tab_overview:
     c4.metric("Draws", f"{counts['Tie']:,}")
     c5.metric("Win rate", f"{winrate:.1%}", help="Wins divided by decisive games; draws excluded.")
 
-    left, right = st.columns([1, 1])
+    left, _ = st.columns([1, 1])
     with left:
         result_df = pd.DataFrame({"Result": RESULTS, "Games": [counts[r] for r in RESULTS]})
         fig = px.pie(result_df, names="Result", values="Games", hole=0.58,
                      title="Result distribution", color="Result",
                      color_discrete_map=RESULT_COLORS)
         fig.update_layout(legend_title_text="")
-        st.plotly_chart(fig, width="stretch")
-    with right:
-        trend = monthly_results(games_df)
-        fig = go.Figure()
-        for col in RESULTS:
-            fig.add_trace(go.Bar(x=trend["Month"], y=trend[col], name=col,
-                                 marker_color=RESULT_COLORS[col]))
-        fig.update_layout(title="Games played per month", barmode="stack",
-                          xaxis_title="", yaxis_title="Games")
         st.plotly_chart(fig, width="stretch")
 
     st.subheader("Recent games")
@@ -364,11 +373,21 @@ with tab_results:
     fig.update_yaxes(tickformat=".0%")
     st.plotly_chart(fig, width="stretch")
 
-    st.subheader("Games by result per month")
-    result_long = overall.melt(
+    st.subheader("Result share per month")
+    share_long = overall.melt(
         id_vars="Month", value_vars=RESULTS, var_name="Result", value_name="Games"
     )
-    fig = px.bar(result_long, x="Month", y="Games", color="Result", barmode="stack",
+    fig = px.bar(share_long, x="Month", y="Games", color="Result",
+                 color_discrete_map=RESULT_COLORS,
+                 title="Monthly results as a share of games played")
+    fig.update_layout(barmode="stack", barnorm="percent", xaxis_title="",
+                      yaxis_title="Share of games", legend_title_text="")
+    fig.update_yaxes(ticksuffix="%", range=[0, 100])
+    fig.add_hline(y=50, line_color="gray", line_dash="dot")
+    st.plotly_chart(fig, width="stretch")
+
+    st.subheader("Games by result per month")
+    fig = px.bar(share_long, x="Month", y="Games", color="Result", barmode="stack",
                  color_discrete_map=RESULT_COLORS)
     fig.update_layout(xaxis_title="", yaxis_title="Games")
     st.plotly_chart(fig, width="stretch")
@@ -378,6 +397,8 @@ with tab_openings:
     st.subheader(f"Win rate in your top {top_n_openings} openings")
     opening_totals = results_by(games_df, "Opening_Group").set_index("Opening_Group")
     opening_totals = opening_totals.loc[top_openings(games_df, top_n_openings)]
+    opening_totals = opening_totals.sort_values("Winrate", ascending=False)
+    opening_totals = opening_totals.loc[other_last(opening_totals.index)]
     per_row = 5
     for start in range(0, len(opening_totals), per_row):
         columns = st.columns(per_row)
@@ -392,9 +413,7 @@ with tab_openings:
                        "font": {"size": 13}},
                 gauge={
                     "axis": {"range": [0, 100]},
-                    "bar": {"color": OPENING_COLORS.get(opening)},
-                    "steps": [{"range": [0, 50], "color": "#fdecea"},
-                              {"range": [50, 100], "color": "#e8f5e9"}],
+                    "bar": {"color": GAUGE_COLOR},
                     "threshold": {"line": {"color": "gray", "width": 2}, "value": 50},
                 },
             ))
@@ -405,14 +424,20 @@ with tab_openings:
     opening_counts = games_df["Opening_Group"].value_counts().head(15).rename_axis(
         "Opening group"
     ).reset_index(name="Games")
-    fig = px.bar(opening_counts.sort_values("Games"), x="Games", y="Opening group",
+    fig = px.bar(opening_counts, x="Games", y="Opening group",
                  orientation="h", title="Top opening groups", color="Opening group",
-                 color_discrete_map=OPENING_COLORS)
+                 color_discrete_map=OPENING_COLORS,
+                 category_orders={"Opening group": other_last(opening_counts["Opening group"])})
     fig.update_layout(showlegend=False)
     st.plotly_chart(fig, width="stretch")
 
     st.subheader("Opening win rates by quarter")
     opening_rates = make_opening_winrate(games_df, top_n=top_n_openings)
+    # Quarters at exactly 0% or 100% come from a handful of games; treat them as outliers.
+    # Blank them rather than drop them, so the line breaks instead of bridging the gap.
+    opening_rates["Winrate"] = opening_rates["Winrate"].where(
+        opening_rates["Winrate"].between(0, 1, inclusive="neither"))
+    st.caption("Quarters with a 0% or 100% win rate are left out as outliers.")
     if not opening_rates.empty:
         fig = px.line(opening_rates, x="Quarter", y="Winrate", color="Opening_Group",
                       facet_col="Opening_Group", facet_col_wrap=5, markers=True,
@@ -420,7 +445,7 @@ with tab_openings:
                       hover_data={"Total": True, "Opening_Group": False},
                       category_orders={"Opening_Group": list(top_openings(games_df, top_n_openings))})
         fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
-        fig.add_hline(y=0.5, line_color="black", line_width=1)
+        fig.add_hline(y=0.5, line_color="gray", line_width=1)
         fig.update_xaxes(title_text="")
         fig.update_yaxes(title_text="", tickformat=".0%", range=[0, 1])
         rows = math.ceil(opening_rates["Opening_Group"].nunique() / 5)
@@ -434,17 +459,15 @@ with tab_openings:
         st.plotly_chart(opening_lines(usage, "Monthly games by opening group"),
                         width="stretch")
 
-    white, black = st.columns(2)
-    for color, container in [("White", white), ("Black", black)]:
-        with container:
-            subset = games_df[games_df["UserColor"] == color]
-            if subset.empty:
-                st.info(f"No games as {color.lower()} with the current filters.")
-                continue
-            usage = monthly_openings(subset)
-            usage = usage.loc[:, usage.columns.isin(usage.sum().nlargest(5).index)]
-            st.plotly_chart(opening_lines(usage, f"({color}) Openings played over time"),
-                            width="stretch")
+    for color in ("White", "Black"):
+        subset = games_df[games_df["UserColor"] == color]
+        if subset.empty:
+            st.info(f"No games as {color.lower()} with the current filters.")
+            continue
+        usage = monthly_openings(subset)
+        usage = usage.loc[:, usage.columns.isin(usage.sum().nlargest(5).index)]
+        st.plotly_chart(opening_lines(usage, f"({color}) Openings played over time"),
+                        width="stretch")
 
 # Opponents
 with tab_opponents:
@@ -487,8 +510,6 @@ with tab_opponents:
             width="stretch",
         )
 
-# Opponent countries
-with tab_countries:
     st.subheader("Win rate by opponent country")
     if not has_countries:
         st.info(
@@ -511,12 +532,13 @@ with tab_countries:
                             "Total": True, "Winrate": ":.1%"},
                 color_continuous_scale="RdYlGn",
                 range_color=[0, 1],
-                projection="natural earth",
+                projection="mercator",
                 title=f"Win rate by opponent country (minimum {min_games_country} games)",
             )
             fig.update_layout(
+                # Mercator stretches the poles to infinity; crop out Antarctica and the Arctic.
                 geo=dict(showframe=False, showcoastlines=True, bgcolor="rgba(0,0,0,0)",
-                         showland=True, landcolor="#d6d6d6"),
+                         showland=True, landcolor="#d6d6d6", lataxis_range=[-58, 80]),
                 margin=dict(l=0, r=0, t=50, b=0),
                 height=550,
                 coloraxis_colorbar=dict(tickformat=".0%", title="Win rate"),
@@ -535,6 +557,70 @@ with tab_countries:
         if unmatched:
             st.caption(f"{unmatched:,} games are against opponents with no known country "
                        "and are not included.")
+
+# Playing time
+with tab_time:
+    timed = games_df.dropna(subset=["Hour", "DayOfWeek"])
+    if timed.empty:
+        st.info("The games have no start-time information.")
+    else:
+        st.subheader("When you play")
+        by_hour, by_day = st.columns(2)
+        with by_hour:
+            hours = timed["Hour"].astype(int).value_counts().reindex(range(24), fill_value=0)
+            fig = px.bar(x=hours.index, y=hours.values, title="Number of games by time of day",
+                         labels={"x": "Hour of the day (24h)", "y": "Number of games"})
+            fig.update_xaxes(dtick=1)
+            st.plotly_chart(fig, width="stretch")
+        with by_day:
+            days = timed["DayOfWeek"].astype(int).value_counts().reindex(range(7), fill_value=0)
+            fig = px.bar(x=DAYS, y=days.values, title="Number of games by day of week",
+                         labels={"x": "Day of the week", "y": "Number of games"})
+            st.plotly_chart(fig, width="stretch")
+
+        by_slot = results_by(timed.astype({"Hour": int, "DayOfWeek": int}),
+                             ["DayOfWeek", "Hour"]).set_index(["DayOfWeek", "Hour"])
+        games_grid = day_hour_grid(by_slot["Total"]).fillna(0)
+        winrate_grid = day_hour_grid(by_slot["Winrate"])
+
+        fig = px.imshow(games_grid, x=list(range(24)), y=DAYS,
+                        labels=dict(x="Hour of the day (24h)", y="", color="Games"),
+                        color_continuous_scale="Blues", aspect="auto",
+                        title="Number of games by time of day and day of week")
+        fig.update_xaxes(side="bottom", dtick=1)
+        st.plotly_chart(fig, width="stretch")
+
+        st.subheader("How well you play")
+        fig = px.imshow(winrate_grid, x=list(range(24)), y=DAYS,
+                        labels=dict(x="Hour of the day (24h)", y="", color="Win rate"),
+                        color_continuous_scale="RdYlGn", zmin=0, zmax=1, aspect="auto",
+                        title="Win rate by time of day and day of week")
+        fig.update_traces(customdata=games_grid.values,
+                          hovertemplate="%{y} %{x}:00<br>Win rate: %{z:.0%}"
+                                        "<br>Games: %{customdata}<extra></extra>")
+        fig.update_xaxes(side="bottom", dtick=1)
+        fig.update_layout(coloraxis_colorbar=dict(tickformat=".0%"))
+        st.plotly_chart(fig, width="stretch")
+
+        # 3-hour moving average per day smooths out hours with only a few games.
+        smoothed = winrate_grid.T.rolling(window=3, center=True, min_periods=1).mean().T
+        fig = make_subplots(rows=7, cols=1, shared_xaxes=True, vertical_spacing=0.03,
+                            subplot_titles=DAYS)
+        for i, day in enumerate(DAYS):
+            fig.add_trace(go.Scatter(x=list(range(24)), y=winrate_grid.loc[i], mode="markers",
+                                     marker=dict(color="lightgrey", size=5), name=f"{day} raw"),
+                          row=i + 1, col=1)
+            fig.add_trace(go.Scatter(x=list(range(24)), y=smoothed.loc[i], mode="lines",
+                                     line=dict(width=2.5, color=SIDE_COLORS["Overall"]),
+                                     name=f"{day} 3h average"),
+                          row=i + 1, col=1)
+            fig.add_hline(y=0.5, line_dash="dot", line_color="grey", row=i + 1, col=1)
+        fig.update_yaxes(range=[0, 1], tickformat=".0%", dtick=0.5)
+        fig.update_xaxes(dtick=1)
+        fig.update_xaxes(title_text="Hour of the day (24h)", row=7, col=1)
+        fig.update_layout(height=1400, showlegend=False,
+                          title="Win rate by time of day and day of week (3-hour average)")
+        st.plotly_chart(fig, width="stretch")
 
 # Data and downloads
 with tab_data:
