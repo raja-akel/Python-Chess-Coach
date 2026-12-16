@@ -16,7 +16,6 @@ IMPORT_OPPONENT_COUNTRIES = os.getenv("IMPORT_OPPONENT_COUNTRIES", "").strip().l
 
 COUNTRIES_FILE = BASE_DIR / "data" / "opponent_countries.json"
 LEGACY_COUNTRIES_FILE = BASE_DIR / "opponent_countries.json" # old location, read once and migrated to data/
-GAME_ARCHIVE_FILE = BASE_DIR / "data" / "mygames_dataframe.csv"
 
 # Set up headers to mimic a browser request and include a user-agent with contact info
 headers = {
@@ -161,6 +160,20 @@ def parse_args():
     return parser.parse_args()
 
 
+def pgn_path(username):
+    """The PGN archive for a player, next to this script (where the dashboard looks for it)."""
+    return BASE_DIR / f"{username}_all_games.pgn"
+
+
+def latest_downloaded_month(path):
+    """Return the latest "YYYY/MM" already in a PGN file, or None if there is none."""
+    if not path.exists():
+        return None
+    with open(path, encoding="utf-8", errors="ignore") as file:
+        dates = re.findall(r'^\[EndDate "(\d{4})\.(\d{2})\.\d{2}"\]', file.read(), re.MULTILINE)
+    return max(f"{year}/{month}" for year, month in dates) if dates else None
+
+
 def main(username=USERNAME, import_opponent_countries=IMPORT_OPPONENT_COUNTRIES):
     if not username:
         print("No username given. Pass --username or set USERTAG in parameters.env.")
@@ -170,16 +183,13 @@ def main(username=USERNAME, import_opponent_countries=IMPORT_OPPONENT_COUNTRIES)
     archive_list = fetch_archives(username)
     if archive_list:
 
-        ###
-        # mygames_dataframe.csv holds the .env user's history, so only resume for that user.
-        if os.path.exists(GAME_ARCHIVE_FILE) and username.lower() == USERNAME.lower():
-            import pandas as pd
-            mygames_df = pd.read_csv(GAME_ARCHIVE_FILE)
-            latest_month = mygames_df.iloc[-1, 0][0:7].replace("-", "/")
-            latest_api_month = f"https://api.chess.com/pub/player/{username.lower()}/games/" + latest_month
-
-            archive_list = archive_list[archive_list.index(latest_api_month):] #start from the latest month (inclusive)
-        ###
+        # Resume from the latest month already in this player's PGN (inclusive: that month may
+        # have gained games since). Duplicate games are dropped when the dashboard loads them.
+        filename = pgn_path(username)
+        latest_month = latest_downloaded_month(filename)
+        if latest_month:
+            print(f"Resuming from {latest_month} (already downloaded up to then).")
+            archive_list = [url for url in archive_list if url[-7:] >= latest_month]
 
         print(f"Found {len(archive_list)} archives. Fetching games...")
         all_pgns = fetch_pgns(archive_list)
@@ -188,14 +198,12 @@ def main(username=USERNAME, import_opponent_countries=IMPORT_OPPONENT_COUNTRIES)
         else:
             print("Skipping opponent country lookup.")
         # Write all PGNs to a single file
-        filename = f"{username}_all_games.pgn"
-        with open(filename, "a") as pgn_file:
-            if all_pgns.strip(): # Ensure there is something to write
+        if all_pgns.strip(): # Ensure there is something to write
+            with open(filename, "a", encoding="utf-8") as pgn_file:
                 pgn_file.write(all_pgns)
-                print(f"All games have been saved to {filename}")
-            else:
-
-                print("No PGNs were fetched.")
+            print(f"All games have been saved to {filename.name}")
+        else:
+            print("No PGNs were fetched.")
     else:
             print("No archives found or unable to fetch archive list.")
 
