@@ -147,6 +147,11 @@ def fetch_opponent_countries(pgn_text, username):
 def parse_args():
     parser = argparse.ArgumentParser(description="Download your chess.com games as PGN.")
     parser.add_argument(
+        "--username",
+        default=USERNAME,
+        help="chess.com player whose games to download. Defaults to USERTAG in parameters.env.",
+    )
+    parser.add_argument(
         "--opponent-countries",
         action=argparse.BooleanOptionalAction,
         default=IMPORT_OPPONENT_COUNTRIES,
@@ -156,17 +161,22 @@ def parse_args():
     return parser.parse_args()
 
 
-def main(import_opponent_countries=IMPORT_OPPONENT_COUNTRIES):
-    print(f"Fetching game archives for user: {USERNAME}")
-    archive_list = fetch_archives(USERNAME)
+def main(username=USERNAME, import_opponent_countries=IMPORT_OPPONENT_COUNTRIES):
+    if not username:
+        print("No username given. Pass --username or set USERTAG in parameters.env.")
+        return
+
+    print(f"Fetching game archives for user: {username}")
+    archive_list = fetch_archives(username)
     if archive_list:
 
         ###
-        if os.path.exists(GAME_ARCHIVE_FILE):
+        # mygames_dataframe.csv holds the .env user's history, so only resume for that user.
+        if os.path.exists(GAME_ARCHIVE_FILE) and username.lower() == USERNAME.lower():
             import pandas as pd
             mygames_df = pd.read_csv(GAME_ARCHIVE_FILE)
             latest_month = mygames_df.iloc[-1, 0][0:7].replace("-", "/")
-            latest_api_month = f"https://api.chess.com/pub/player/{USERNAME.lower()}/games/" + latest_month
+            latest_api_month = f"https://api.chess.com/pub/player/{username.lower()}/games/" + latest_month
 
             archive_list = archive_list[archive_list.index(latest_api_month):] #start from the latest month (inclusive)
         ###
@@ -174,11 +184,11 @@ def main(import_opponent_countries=IMPORT_OPPONENT_COUNTRIES):
         print(f"Found {len(archive_list)} archives. Fetching games...")
         all_pgns = fetch_pgns(archive_list)
         if import_opponent_countries:
-            fetch_opponent_countries(all_pgns, USERNAME)
+            fetch_opponent_countries(all_pgns, username)
         else:
             print("Skipping opponent country lookup.")
         # Write all PGNs to a single file
-        filename = f"{USERNAME}_all_games.pgn"
+        filename = f"{username}_all_games.pgn"
         with open(filename, "a") as pgn_file:
             if all_pgns.strip(): # Ensure there is something to write
                 pgn_file.write(all_pgns)
@@ -194,4 +204,4 @@ def main(import_opponent_countries=IMPORT_OPPONENT_COUNTRIES):
 
 if __name__ == "__main__":
     args = parse_args()
-    main(import_opponent_countries=args.opponent_countries)
+    main(username=args.username.strip(), import_opponent_countries=args.opponent_countries)
