@@ -1,0 +1,5 @@
+# Personal settings: copy parameters_template.env to parameters.env
+parameters.env
+
+.venv/
+__pycache__/
